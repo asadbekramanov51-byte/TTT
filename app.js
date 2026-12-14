@@ -1,21 +1,20 @@
 /**
- * TTT — Dynamic N-Group Interactive Card Scoring App
- * - Automatically displays as many groups as sheets exist in Google Sheets (2, 3, 4, ..., N)
- * - Supports unlimited (N) students per group (managed directly in Google Sheets)
- * - Live silent auto-save to Google Sheets on every Bajardi (+1) / Bajarmadi (-1) click
+ * TTT — Dynamic N-Group Interactive Card Scoring App (Ultra-Fast 60fps Edition)
+ * - Instant 0ms render from local cache + live background sync with Google Sheets
+ * - Simple CORS-safe fetch (no preflight block on Google Apps Script)
+ * - Silent queued auto-save on every Bajardi (+1) / Bajarmadi (-1) click
  */
 
 // Google Sheets Web App URL (TTT Talabalar Bazasi — rasadbek910@gmail.com)
 const GOOGLE_SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbw9N0YYP--URVZWPnBp4gAsFt-qMuAC52dgoMjE872h5CTlNvgq95rSpoWbjdUZ71u0MQ/exec';
+const CACHE_KEY = 'ttt_gs_cache_v1';
 
-const LOCAL_API_URL = 'http://localhost:8765/api/data';
-const USE_GOOGLE_SHEETS = Boolean(GOOGLE_SCRIPT_URL && GOOGLE_SCRIPT_URL.trim());
-
-let groupsList = [];
+let groupsList = loadCachedGroups();
 let activeGroup = null;
 let flippedCards = new Set();
 let isSyncing = false;
 let pendingSave = false;
+let isInitialLoading = groupsList.length === 0;
 
 // DOM Elements
 const homeScreen = document.getElementById('home-screen');
@@ -30,7 +29,24 @@ const statTotalScore = document.getElementById('stat-total-score');
 const statDone = document.getElementById('stat-done');
 const statUndone = document.getElementById('stat-undone');
 
-// ==================== HELPERS ====================
+// ==================== CACHE & HELPERS ====================
+function loadCachedGroups() {
+  try {
+    const raw = localStorage.getItem(CACHE_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed)) return parsed;
+    }
+  } catch (e) {}
+  return [];
+}
+
+function saveCache() {
+  try {
+    localStorage.setItem(CACHE_KEY, JSON.stringify(groupsList));
+  } catch (e) {}
+}
+
 function getActiveGroupObj() {
   return groupsList.find((g) => g.name === activeGroup) || null;
 }
@@ -58,16 +74,15 @@ function formatScore(val) {
   return n > 0 ? `+${n}` : String(n);
 }
 
-// ==================== LIVE SYNC ====================
-async function loadFromExcelServer(silent = true) {
+// ==================== LIVE GOOGLE SHEETS SYNC ====================
+async function loadFromGoogleSheets(silent = true) {
   if (isSyncing) return;
-  const endpoint = USE_GOOGLE_SHEETS
-    ? `${GOOGLE_SCRIPT_URL}${GOOGLE_SCRIPT_URL.includes('?') ? '&' : '?'}t=${Date.now()}`
-    : `${LOCAL_API_URL}?t=${Date.now()}`;
+  const endpoint = `${GOOGLE_SCRIPT_URL}?t=${Date.now()}`;
 
   try {
-    const res = await fetch(endpoint, { cache: 'no-store' });
-    if (!res.ok) throw new Error('Server javob bermadi');
+    // Simple GET without custom headers avoids CORS preflight on Google Apps Script
+    const res = await fetch(endpoint);
+    if (!res.ok) throw new Error('HTTP ' + res.status);
     const data = await res.json();
 
     if (data && data.groups !== undefined) {
@@ -82,19 +97,10 @@ async function loadFromExcelServer(silent = true) {
           picked: Number(s.picked) || ((Number(s.done) || 0) + (Number(s.undone) || 0))
         }))
       }));
-    } else if (data && typeof data === 'object') {
-      groupsList = Object.keys(data).map((sheetName) => ({
-        name: sheetName,
-        students: toArray(data[sheetName]).map((s) => ({
-          id: s.id,
-          name: String(s.name || '').trim(),
-          score: Number(s.score) || 0,
-          done: Number(s.done) || 0,
-          undone: Number(s.undone) || 0,
-          picked: Number(s.picked) || ((Number(s.done) || 0) + (Number(s.undone) || 0))
-        }))
-      }));
     }
+
+    isInitialLoading = false;
+    saveCache();
 
     const validIds = new Set();
     groupsList.forEach((g) => g.students.forEach((s) => validIds.add(s.id)));
@@ -104,19 +110,22 @@ async function loadFromExcelServer(silent = true) {
 
     if (activeGroup && !groupsList.some((g) => g.name === activeGroup)) {
       goHome();
+      return;
     }
 
     renderHomeGroups();
     renderGroupSwitcher();
     if (activeGroup) renderCards();
   } catch (err) {
-    console.error('Bazani o‘qishda xatolik:', err);
+    console.error('Google Sheets yuklashda xatolik:', err);
+    isInitialLoading = false;
     renderHomeGroups();
     if (!silent) showToast('Bazaga ulanib bo‘lmadi. Internetni tekshiring.', 'error');
   }
 }
 
 async function saveState() {
+  saveCache();
   renderHomeGroups();
   if (isSyncing) {
     pendingSave = true;
@@ -124,18 +133,12 @@ async function saveState() {
   }
   isSyncing = true;
   try {
-    const payload = { groups: groupsList };
-    const targetUrl = USE_GOOGLE_SHEETS ? GOOGLE_SCRIPT_URL : LOCAL_API_URL;
-    const res = await fetch(targetUrl, {
+    const res = await fetch(GOOGLE_SCRIPT_URL, {
       method: 'POST',
       headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-      body: JSON.stringify(payload)
+      body: JSON.stringify({ groups: groupsList })
     });
-    if (res.status === 423) {
-      showToast('Excel fayl ochiq turibdi! O‘zgarish saqlanishi uchun Excel dasturini yoping.', 'error');
-    } else if (!res.ok) {
-      throw new Error('HTTP ' + res.status);
-    }
+    if (!res.ok) throw new Error('HTTP ' + res.status);
   } catch (err) {
     console.error('Saqlashda xatolik:', err);
     showToast('Bazaga saqlab bo‘lmadi. Internetni tekshiring.', 'error');
@@ -173,8 +176,9 @@ function exportExcelFile() {
   }
 }
 
+// Silently refresh from Google Sheets when user returns to this tab
 window.addEventListener('focus', () => {
-  loadFromExcelServer(true);
+  if (!isSyncing) loadFromGoogleSheets(true);
 });
 
 // ==================== DYNAMIC GROUP BUTTONS & SWITCHER ====================
@@ -182,12 +186,9 @@ function renderHomeGroups() {
   if (!groupButtonsGrid) return;
 
   if (groupsList.length === 0) {
-    groupButtonsGrid.innerHTML = `
-      <div class="empty-state">
-        <h3>Guruhlar yuklanmoqda...</h3>
-        <p style="margin-top:8px;">Google Sheets bazasidan guruhlar olinmoqda.</p>
-      </div>
-    `;
+    groupButtonsGrid.innerHTML = isInitialLoading
+      ? `<div class="empty-state"><h3>Guruhlar yuklanmoqda...</h3><p style="margin-top:8px;">Google Sheets bazasidan olinmoqda, 1-2 soniya kuting.</p></div>`
+      : `<div class="empty-state"><h3>Guruhlar topilmadi</h3><p style="margin-top:8px;">Internet aloqasini tekshirib, sahifani yangilang.</p></div>`;
     return;
   }
 
@@ -195,10 +196,8 @@ function renderHomeGroups() {
     .map((g, idx) => {
       const themeNum = (idx % 4) + 1;
       const total = g.students.reduce((acc, s) => acc + (Number(s.score) || 0), 0);
-      const delay = Math.min(idx * 0.08, 0.4);
       return `
-        <button class="group-hero-btn group-btn-${themeNum}" data-group="${escapeHtml(g.name)}" style="animation-delay:${delay}s">
-          <div class="btn-glow"></div>
+        <button class="group-hero-btn group-btn-${themeNum}" data-group="${escapeHtml(g.name)}">
           <div class="btn-content">
             <div class="group-icon">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
@@ -250,8 +249,8 @@ groupSwitcher.addEventListener('click', (e) => {
   openGroup(tab.dataset.group);
 });
 
-// ==================== NAVIGATION ====================
-async function openGroup(groupName) {
+// ==================== INSTANT NAVIGATION ====================
+function openGroup(groupName) {
   activeGroup = groupName;
   flippedCards.clear();
 
@@ -260,21 +259,19 @@ async function openGroup(groupName) {
 
   activeGroupTitle.textContent = groupName;
   renderGroupSwitcher();
+  renderCards();
+  window.scrollTo({ top: 0, behavior: 'auto' });
 
-  await loadFromExcelServer(true);
-  if (activeGroup) {
-    activeGroupTitle.textContent = activeGroup;
-    renderGroupSwitcher();
-    renderCards();
-    window.scrollTo({ top: 0, behavior: 'smooth' });
-  }
+  // Silently sync latest changes in background without blocking UI
+  loadFromGoogleSheets(true);
 }
 
-async function goHome() {
+function goHome() {
   activeGroup = null;
   groupScreen.classList.remove('active');
   homeScreen.classList.add('active');
-  await loadFromExcelServer(true);
+  renderHomeGroups();
+  loadFromGoogleSheets(true);
 }
 
 // ==================== RENDERING CARDS ====================
@@ -312,10 +309,9 @@ function renderCards() {
       const pickedCount = Number(student.picked) || ((Number(student.done) || 0) + (Number(student.undone) || 0));
       const isEvaluated = pickedCount > 0;
       const scoreClass = student.score > 0 ? 'pos' : student.score < 0 ? 'neg' : '';
-      const delay = Math.min(idx * 0.04, 0.48);
 
       return `
-        <div class="flip-card ${isFlipped ? 'flipped' : ''} ${isEvaluated ? 'evaluated' : ''}" data-id="${escapeHtml(student.id)}" style="animation-delay:${delay}s">
+        <div class="flip-card ${isFlipped ? 'flipped' : ''} ${isEvaluated ? 'evaluated' : ''}" data-id="${escapeHtml(student.id)}">
           <div class="flip-card-inner">
             <div class="flip-face flip-front">
               <div class="front-top">
@@ -484,7 +480,7 @@ document.getElementById('btn-random-student').addEventListener('click', () => {
   const pool = unpickedCards.length > 0 ? unpickedCards : allCards;
 
   let step = 0;
-  const totalSteps = Math.min(14, pool.length * 2 + 4);
+  const totalSteps = Math.min(10, pool.length * 2 + 2);
   let lastCard = null;
 
   const interval = setInterval(() => {
@@ -500,7 +496,7 @@ document.getElementById('btn-random-student').addEventListener('click', () => {
       flippedCards.add(id);
       pick.classList.add('flipped');
       pick.scrollIntoView({ behavior: 'smooth', block: 'center' });
-      setTimeout(() => pick.classList.remove('spotlight'), 2200);
+      setTimeout(() => pick.classList.remove('spotlight'), 1800);
     }
   }, 85);
 });
@@ -525,49 +521,6 @@ function showToast(message, type = 'info') {
   }, 3400);
 }
 
-// ==================== SUBTLE ANIMATED PARTICLES ====================
-(function initParticles() {
-  const canvas = document.getElementById('particles-canvas');
-  if (!canvas) return;
-  const ctx = canvas.getContext('2d');
-  let w, h, particles;
-
-  function resize() {
-    w = canvas.width = window.innerWidth;
-    h = canvas.height = window.innerHeight;
-    const count = Math.min(55, Math.floor((w * h) / 26000));
-    particles = Array.from({ length: count }, () => ({
-      x: Math.random() * w,
-      y: Math.random() * h,
-      r: Math.random() * 1.8 + 0.6,
-      vx: (Math.random() - 0.5) * 0.35,
-      vy: (Math.random() - 0.5) * 0.35,
-      a: Math.random() * 0.5 + 0.2
-    }));
-  }
-
-  function tick() {
-    ctx.clearRect(0, 0, w, h);
-    for (const p of particles) {
-      p.x += p.vx;
-      p.y += p.vy;
-      if (p.x < 0) p.x = w;
-      if (p.x > w) p.x = 0;
-      if (p.y < 0) p.y = h;
-      if (p.y > h) p.y = 0;
-
-      ctx.beginPath();
-      ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
-      ctx.fillStyle = `rgba(165, 180, 252, ${p.a})`;
-      ctx.fill();
-    }
-    requestAnimationFrame(tick);
-  }
-
-  window.addEventListener('resize', resize);
-  resize();
-  tick();
-})();
-
-// Initial Load
-loadFromExcelServer(true);
+// Instant render from cache + immediate background sync with Google Sheets
+renderHomeGroups();
+loadFromGoogleSheets(false);
