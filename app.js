@@ -357,18 +357,15 @@ function renderCards() {
     .map((student, idx) => {
       const numStr = String(idx + 1).padStart(2, '0');
       const isFlipped = flippedCards.has(student.id);
-      const pickedCount = Number(student.picked) || ((Number(student.done) || 0) + (Number(student.undone) || 0));
-      const isEvaluated = pickedCount > 0;
       const scoreClass = student.score > 0 ? 'pos' : student.score < 0 ? 'neg' : '';
 
       return `
-        <div class="flip-card ${isFlipped ? 'flipped' : ''} ${isEvaluated ? 'evaluated' : ''}" data-id="${escapeHtml(student.id)}">
+        <div class="flip-card ${isFlipped ? 'flipped' : ''}" data-id="${escapeHtml(student.id)}">
           <div class="flip-card-inner">
             <div class="flip-face flip-front">
               <div class="front-top">
                 <span class="card-index-badge">#${numStr}</span>
                 <div class="front-top-right">
-                  <span class="picked-badge ${isEvaluated ? '' : 'hidden'}" title="Tanlangan soni">${pickedCount}</span>
                   <span class="mini-score-pill ${scoreClass}">${formatScore(student.score)} ball</span>
                 </div>
               </div>
@@ -383,7 +380,7 @@ function renderCards() {
               </div>
               <div class="front-footer">
                 <span class="tap-dot"></span>
-                <span>${isEvaluated ? 'Tanlangan (' + pickedCount + ') • Ochish uchun bosing' : 'Ism-familiyani ko‘rish uchun bosing'}</span>
+                <span>Ism-familiyani ko‘rish uchun bosing</span>
               </div>
             </div>
 
@@ -480,8 +477,6 @@ function handleScoreChange(studentId, delta, cardEl, btnEl) {
   const scoreWrap = cardEl.querySelector('.score-display-wrap');
   const scoreNum = cardEl.querySelector('.score-number');
   const miniPill = cardEl.querySelector('.mini-score-pill');
-  const pickedBadge = cardEl.querySelector('.picked-badge');
-  const frontFooterText = cardEl.querySelector('.front-footer span:last-child');
   const backFace = cardEl.querySelector('.flip-back');
 
   scoreWrap.className = `score-display-wrap ${scoreClass}`;
@@ -493,13 +488,6 @@ function handleScoreChange(studentId, delta, cardEl, btnEl) {
 
   miniPill.className = `mini-score-pill ${scoreClass}`;
   miniPill.textContent = `${formatScore(student.score)} ball`;
-
-  cardEl.classList.add('evaluated');
-  pickedBadge.textContent = student.picked;
-  pickedBadge.classList.remove('hidden');
-  if (frontFooterText) {
-    frontFooterText.textContent = `Tanlangan (${student.picked}) • Ochish uchun bosing`;
-  }
 
   backFace.classList.remove('pulse-green', 'pulse-red');
   void backFace.offsetWidth;
