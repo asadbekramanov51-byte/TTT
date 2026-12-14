@@ -125,7 +125,7 @@ async function loadFromExcelServer(silent = true) {
   }
 }
 
-async function saveState(notify = false) {
+async function saveState() {
   renderHomeGroups();
   if (isSyncing) {
     pendingSave = true;
@@ -144,8 +144,6 @@ async function saveState(notify = false) {
       showToast('Excel fayl ochiq turibdi! O‘zgarish saqlanishi uchun Excel dasturini yoping.', 'error');
     } else if (!res.ok) {
       throw new Error('HTTP ' + res.status);
-    } else if (notify) {
-      showToast('Bazaga saqlandi ✓', 'success');
     }
   } catch (err) {
     console.error('Saqlashda xatolik:', err);
@@ -154,7 +152,7 @@ async function saveState(notify = false) {
     isSyncing = false;
     if (pendingSave) {
       pendingSave = false;
-      saveState(notify);
+      saveState();
     }
   }
 }
@@ -474,7 +472,7 @@ function handleScoreChange(studentId, delta, cardEl, btnEl) {
 
   spawnFloatingDelta(btnEl, delta);
   updateGroupStats();
-  saveState(true);
+  saveState();
 
   setTimeout(() => {
     flippedCards.delete(studentId);
@@ -557,9 +555,9 @@ function deleteStudent(studentId) {
   if (!confirm(`"${st.name}" ni ro‘yxatdan o‘chirasizmi?`)) return;
   groupObj.students = groupObj.students.filter((s) => s.id !== studentId);
   flippedCards.delete(studentId);
-  saveState(true);
+  saveState();
   renderCards();
-  showToast(`"${st.name}" o‘chirildi va baza yangilandi.`, 'info');
+  showToast(`"${st.name}" o‘chirildi.`, 'info');
 }
 
 studentForm.addEventListener('submit', (e) => {
@@ -583,11 +581,11 @@ studentForm.addEventListener('submit', (e) => {
       undone: 0,
       picked: 0
     });
-    showToast(`"${name}" qo‘shildi va bazaga yozildi!`, 'success');
+    showToast(`"${name}" qo‘shildi!`, 'success');
   }
 
   closeStudentModal();
-  saveState(false);
+  saveState();
   renderCards();
 });
 
@@ -663,4 +661,4 @@ function showToast(message, type = 'info') {
 })();
 
 // Initial Load
-loadFromExcelServer(false);
+loadFromExcelServer(true);
