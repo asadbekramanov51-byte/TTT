@@ -43,7 +43,7 @@
       </header>
 
       <section id="group-buttons-grid" class="group-buttons-grid" aria-label="Guruhlar">
-        <!-- Guruhlar Excel fayldagi varaqlar (sheetlar) soniga qarab avtomatik yaratiladi -->
+        <!-- Guruhlar Google Sheets fayldagi varaqlar soniga qarab avtomatik yaratiladi -->
       </section>
     </div>
   </main>
@@ -102,10 +102,6 @@
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="16 3 21 3 21 8"/><line x1="4" y1="20" x2="21" y2="3"/><polyline points="21 16 21 21 16 21"/><line x1="15" y1="15" x2="21" y2="21"/><line x1="4" y1="4" x2="9" y2="9"/></svg>
             <span>Tasodifiy talaba</span>
           </button>
-          <button id="btn-add-student" class="btn-action btn-primary-action">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
-            <span>Talaba qo'shish</span>
-          </button>
         </div>
       </div>
 
@@ -113,25 +109,6 @@
       <div id="cards-grid" class="cards-grid"></div>
     </div>
   </section>
-
-  <!-- ==================== ADD / EDIT STUDENT MODAL ==================== -->
-  <div id="student-modal" class="modal-backdrop" aria-hidden="true">
-    <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="modal-title">
-      <div class="modal-header">
-        <h3 id="modal-title">Yangi talaba qo'shish</h3>
-        <button id="modal-close" class="modal-close-btn" aria-label="Yopish">&times;</button>
-      </div>
-      <form id="student-form" class="modal-body">
-        <input type="hidden" id="student-edit-id" />
-        <label class="form-label" for="student-name-input">Talaba ism va familiyasi</label>
-        <input type="text" id="student-name-input" class="form-input" placeholder="Masalan: Aliyev Sardor" required autocomplete="off" />
-        <div class="modal-footer">
-          <button type="button" id="modal-cancel" class="btn-glass">Bekor qilish</button>
-          <button type="submit" class="btn-action btn-primary-action">Saqlash</button>
-        </div>
-      </form>
-    </div>
-  </div>
 
   <script src="xlsx-engine.js"></script>
   <script src="app.js"></script>

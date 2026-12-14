@@ -1,8 +1,8 @@
 /**
  * TTT — Dynamic N-Group Interactive Card Scoring App
  * - Automatically displays as many groups as sheets exist in Google Sheets (2, 3, 4, ..., N)
- * - Supports unlimited (N) students per group
- * - Live synced with Google Sheets (works on any computer, phone, GitHub Pages, and Google Docs!)
+ * - Supports unlimited (N) students per group (managed directly in Google Sheets)
+ * - Live silent auto-save to Google Sheets on every Bajardi (+1) / Bajarmadi (-1) click
  */
 
 // Google Sheets Web App URL (TTT Talabalar Bazasi — rasadbek910@gmail.com)
@@ -11,7 +11,6 @@ const GOOGLE_SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbw9N0YYP--URV
 const LOCAL_API_URL = 'http://localhost:8765/api/data';
 const USE_GOOGLE_SHEETS = Boolean(GOOGLE_SCRIPT_URL && GOOGLE_SCRIPT_URL.trim());
 
-// Dynamic groups list: [ { name: 'ATT 241 guruh', students: [...] }, ... ]
 let groupsList = [];
 let activeGroup = null;
 let flippedCards = new Set();
@@ -30,13 +29,6 @@ const statCount = document.getElementById('stat-count');
 const statTotalScore = document.getElementById('stat-total-score');
 const statDone = document.getElementById('stat-done');
 const statUndone = document.getElementById('stat-undone');
-
-// Modal Elements
-const studentModal = document.getElementById('student-modal');
-const modalTitle = document.getElementById('modal-title');
-const studentForm = document.getElementById('student-form');
-const studentEditId = document.getElementById('student-edit-id');
-const studentNameInput = document.getElementById('student-name-input');
 
 // ==================== HELPERS ====================
 function getActiveGroupObj() {
@@ -117,7 +109,6 @@ async function loadFromExcelServer(silent = true) {
     renderHomeGroups();
     renderGroupSwitcher();
     if (activeGroup) renderCards();
-    if (!silent) showToast('Google Sheets bazadan yuklandi!', 'success');
   } catch (err) {
     console.error('Bazani o‘qishda xatolik:', err);
     renderHomeGroups();
@@ -308,7 +299,7 @@ function renderCards() {
     cardsGrid.innerHTML = `
       <div class="empty-state">
         <h3>Hozircha talabalar yo‘q</h3>
-        <p style="margin-top:8px;"><strong>Google Sheets</strong> jadvaliga talabalar kiriting yoki <strong>Talaba qo‘shish</strong> tugmasini bosing.</p>
+        <p style="margin-top:8px;">Talabalarni <strong>Google Sheets</strong> jadvaliga kiriting — bu yerda avtomatik chiqadi.</p>
       </div>
     `;
     return;
@@ -353,12 +344,6 @@ function renderCards() {
               <div class="back-top">
                 <span class="card-index-badge">#${numStr}</span>
                 <div class="card-tools">
-                  <button class="icon-btn edit-btn" data-action="edit" title="Tahrirlash">
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>
-                  </button>
-                  <button class="icon-btn delete-btn" data-action="delete" title="O‘chirish">
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/></svg>
-                  </button>
                   <button class="icon-btn flip-back-btn" data-action="flip" title="Kartochkani yopish">
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="1 4 1 10 7 10"/><path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"/></svg>
                   </button>
@@ -407,10 +392,6 @@ cardsGrid.addEventListener('click', (e) => {
       handleScoreChange(studentId, -1, cardEl, actionBtn);
     } else if (action === 'flip') {
       toggleFlip(studentId, cardEl);
-    } else if (action === 'edit') {
-      openEditStudentModal(studentId);
-    } else if (action === 'delete') {
-      deleteStudent(studentId);
     }
     return;
   }
@@ -522,78 +503,6 @@ document.getElementById('btn-random-student').addEventListener('click', () => {
       setTimeout(() => pick.classList.remove('spotlight'), 2200);
     }
   }, 85);
-});
-
-// ==================== ADD / EDIT / DELETE STUDENT ====================
-function openAddStudentModal() {
-  modalTitle.textContent = `Yangi talaba qo'shish (${activeGroup})`;
-  studentEditId.value = '';
-  studentNameInput.value = '';
-  studentModal.classList.add('open');
-  setTimeout(() => studentNameInput.focus(), 60);
-}
-
-function openEditStudentModal(studentId) {
-  const st = getActiveStudents().find((s) => s.id === studentId);
-  if (!st) return;
-  modalTitle.textContent = 'Talaba ismini tahrirlash';
-  studentEditId.value = st.id;
-  studentNameInput.value = st.name;
-  studentModal.classList.add('open');
-  setTimeout(() => studentNameInput.focus(), 60);
-}
-
-function closeStudentModal() {
-  studentModal.classList.remove('open');
-}
-
-function deleteStudent(studentId) {
-  const groupObj = getActiveGroupObj();
-  if (!groupObj) return;
-  const st = groupObj.students.find((s) => s.id === studentId);
-  if (!st) return;
-  if (!confirm(`"${st.name}" ni ro‘yxatdan o‘chirasizmi?`)) return;
-  groupObj.students = groupObj.students.filter((s) => s.id !== studentId);
-  flippedCards.delete(studentId);
-  saveState();
-  renderCards();
-  showToast(`"${st.name}" o‘chirildi.`, 'info');
-}
-
-studentForm.addEventListener('submit', (e) => {
-  e.preventDefault();
-  const name = studentNameInput.value.trim();
-  if (!name) return;
-  const groupObj = getActiveGroupObj();
-  if (!groupObj) return;
-
-  const editId = studentEditId.value;
-  if (editId) {
-    const st = groupObj.students.find((s) => s.id === editId);
-    if (st) st.name = name;
-    showToast('Talaba ismi yangilandi!', 'success');
-  } else {
-    groupObj.students.push({
-      id: `st-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-      name,
-      score: 0,
-      done: 0,
-      undone: 0,
-      picked: 0
-    });
-    showToast(`"${name}" qo‘shildi!`, 'success');
-  }
-
-  closeStudentModal();
-  saveState();
-  renderCards();
-});
-
-document.getElementById('btn-add-student').addEventListener('click', openAddStudentModal);
-document.getElementById('modal-close').addEventListener('click', closeStudentModal);
-document.getElementById('modal-cancel').addEventListener('click', closeStudentModal);
-studentModal.addEventListener('click', (e) => {
-  if (e.target === studentModal) closeStudentModal();
 });
 
 document.getElementById('btn-back-home').addEventListener('click', goHome);
