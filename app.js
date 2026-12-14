@@ -243,11 +243,13 @@ groupButtonsGrid.addEventListener('click', (e) => {
   openGroup(btn.dataset.group);
 });
 
-groupSwitcher.addEventListener('click', (e) => {
-  const tab = e.target.closest('.switch-tab');
-  if (!tab) return;
-  openGroup(tab.dataset.group);
-});
+if (groupSwitcher) {
+  groupSwitcher.addEventListener('click', (e) => {
+    const tab = e.target.closest('.switch-tab');
+    if (!tab) return;
+    openGroup(tab.dataset.group);
+  });
+}
 
 // ==================== INSTANT NAVIGATION ====================
 function openGroup(groupName) {
