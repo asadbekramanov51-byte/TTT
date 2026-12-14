@@ -16,6 +16,7 @@ let groupsList = [];
 let activeGroup = null;
 let flippedCards = new Set();
 let isSyncing = false;
+let pendingSave = false;
 
 // DOM Elements
 const homeScreen = document.getElementById('home-screen');
@@ -124,8 +125,12 @@ async function loadFromExcelServer(silent = true) {
   }
 }
 
-async function saveState() {
+async function saveState(notify = false) {
   renderHomeGroups();
+  if (isSyncing) {
+    pendingSave = true;
+    return;
+  }
   isSyncing = true;
   try {
     const payload = { groups: groupsList };
@@ -137,12 +142,20 @@ async function saveState() {
     });
     if (res.status === 423) {
       showToast('Excel fayl ochiq turibdi! O‘zgarish saqlanishi uchun Excel dasturini yoping.', 'error');
+    } else if (!res.ok) {
+      throw new Error('HTTP ' + res.status);
+    } else if (notify) {
+      showToast('Bazaga saqlandi ✓', 'success');
     }
   } catch (err) {
     console.error('Saqlashda xatolik:', err);
-    showToast('Bazaga saqlab bo‘lmadi.', 'error');
+    showToast('Bazaga saqlab bo‘lmadi. Internetni tekshiring.', 'error');
   } finally {
     isSyncing = false;
+    if (pendingSave) {
+      pendingSave = false;
+      saveState(notify);
+    }
   }
 }
 
@@ -461,7 +474,7 @@ function handleScoreChange(studentId, delta, cardEl, btnEl) {
 
   spawnFloatingDelta(btnEl, delta);
   updateGroupStats();
-  saveState();
+  saveState(true);
 
   setTimeout(() => {
     flippedCards.delete(studentId);
@@ -513,20 +526,6 @@ document.getElementById('btn-random-student').addEventListener('click', () => {
   }, 85);
 });
 
-document.getElementById('btn-reset-scores').addEventListener('click', () => {
-  if (!confirm(`"${activeGroup}" guruhidagi barcha talabalar balli va belgilarini 0 ga qaytarasizmi?`)) return;
-  getActiveStudents().forEach((s) => {
-    s.score = 0;
-    s.done = 0;
-    s.undone = 0;
-    s.picked = 0;
-  });
-  flippedCards.clear();
-  saveState();
-  renderCards();
-  showToast('Barcha ballar va belgilar 0 ga qaytarildi.', 'info');
-});
-
 // ==================== ADD / EDIT / DELETE STUDENT ====================
 function openAddStudentModal() {
   modalTitle.textContent = `Yangi talaba qo'shish (${activeGroup})`;
@@ -558,7 +557,7 @@ function deleteStudent(studentId) {
   if (!confirm(`"${st.name}" ni ro‘yxatdan o‘chirasizmi?`)) return;
   groupObj.students = groupObj.students.filter((s) => s.id !== studentId);
   flippedCards.delete(studentId);
-  saveState();
+  saveState(true);
   renderCards();
   showToast(`"${st.name}" o‘chirildi va baza yangilandi.`, 'info');
 }
@@ -588,7 +587,7 @@ studentForm.addEventListener('submit', (e) => {
   }
 
   closeStudentModal();
-  saveState();
+  saveState(false);
   renderCards();
 });
 
