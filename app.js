@@ -279,7 +279,6 @@ function renderHomeGroups() {
               </svg>
             </div>
             <div class="group-label-wrap">
-              <span class="group-tag">${idx + 1}-GURUH</span>
               <h2 class="group-name">${escapeHtml(g.name)}</h2>
             </div>
             <div class="group-meta">
