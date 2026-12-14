@@ -365,9 +365,6 @@ function renderCards() {
             <div class="flip-face flip-front">
               <div class="front-top">
                 <span class="card-index-badge">#${numStr}</span>
-                <div class="front-top-right">
-                  <span class="mini-score-pill ${scoreClass}">${formatScore(student.score)} ball</span>
-                </div>
               </div>
               <div class="front-center">
                 <div class="mystery-avatar">
@@ -476,7 +473,6 @@ function handleScoreChange(studentId, delta, cardEl, btnEl) {
   const scoreClass = student.score > 0 ? 'pos' : student.score < 0 ? 'neg' : '';
   const scoreWrap = cardEl.querySelector('.score-display-wrap');
   const scoreNum = cardEl.querySelector('.score-number');
-  const miniPill = cardEl.querySelector('.mini-score-pill');
   const backFace = cardEl.querySelector('.flip-back');
 
   scoreWrap.className = `score-display-wrap ${scoreClass}`;
@@ -485,9 +481,6 @@ function handleScoreChange(studentId, delta, cardEl, btnEl) {
   void scoreNum.offsetWidth;
   scoreNum.classList.add('pop');
   setTimeout(() => scoreNum.classList.remove('pop'), 220);
-
-  miniPill.className = `mini-score-pill ${scoreClass}`;
-  miniPill.textContent = `${formatScore(student.score)} ball`;
 
   backFace.classList.remove('pulse-green', 'pulse-red');
   void backFace.offsetWidth;
