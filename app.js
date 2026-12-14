@@ -12,6 +12,7 @@ const CACHE_KEY = 'ttt_gs_cache_v1';
 let groupsList = loadCachedGroups();
 let activeGroup = null;
 let flippedCards = new Set();
+let displayOrder = []; // Randomized card order (without scrambling Google Sheets rows!)
 let isSaving = false;
 let pendingSave = false;
 let isLoading = false;
@@ -56,6 +57,38 @@ function getActiveGroupObj() {
 function getActiveStudents() {
   const g = getActiveGroupObj();
   return g ? g.students : [];
+}
+
+function shuffleDisplayOrder() {
+  const ids = getActiveStudents().map((s) => s.id);
+  for (let i = ids.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [ids[i], ids[j]] = [ids[j], ids[i]];
+  }
+  displayOrder = ids;
+}
+
+function getOrderedStudents() {
+  const list = getActiveStudents();
+  if (list.length === 0) return [];
+  const byId = new Map(list.map((s) => [s.id, s]));
+  const ordered = [];
+  const seen = new Set();
+
+  for (const id of displayOrder) {
+    if (byId.has(id) && !seen.has(id)) {
+      ordered.push(byId.get(id));
+      seen.add(id);
+    }
+  }
+  // Include any newly added students from Google Sheets
+  for (const s of list) {
+    if (!seen.has(s.id)) {
+      ordered.push(s);
+      seen.add(s.id);
+    }
+  }
+  return ordered;
 }
 
 function toArray(val) {
@@ -272,6 +305,7 @@ if (groupSwitcher) {
 function openGroup(groupName) {
   activeGroup = groupName;
   flippedCards.clear();
+  shuffleDisplayOrder();
 
   homeScreen.classList.remove('active');
   groupScreen.classList.add('active');
@@ -306,7 +340,7 @@ function updateGroupStats() {
 }
 
 function renderCards() {
-  const list = getActiveStudents();
+  const list = getOrderedStudents();
   updateGroupStats();
 
   if (list.length === 0) {
@@ -417,6 +451,13 @@ function toggleFlip(studentId, cardEl) {
   if (flippedCards.has(studentId)) {
     flippedCards.delete(studentId);
     cardEl.classList.remove('flipped');
+    // Shuffle cards randomly after closing a revealed card
+    setTimeout(() => {
+      if (flippedCards.size === 0 && activeGroup) {
+        shuffleDisplayOrder();
+        renderCards();
+      }
+    }, 440);
   } else {
     flippedCards.add(studentId);
     cardEl.classList.add('flipped');
@@ -473,7 +514,12 @@ function handleScoreChange(studentId, delta, cardEl, btnEl) {
     cardEl.classList.remove('flipped');
     setTimeout(() => {
       delete cardEl.dataset.closing;
-    }, 350);
+      // Shuffle all student cards randomly after each evaluation!
+      if (flippedCards.size === 0 && activeGroup) {
+        shuffleDisplayOrder();
+        renderCards();
+      }
+    }, 440);
   }, 450);
 }
 
