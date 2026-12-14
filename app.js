@@ -59,13 +59,33 @@ function getActiveStudents() {
   return g ? g.students : [];
 }
 
-function shuffleDisplayOrder() {
+function shuffleDisplayOrder(movedStudentId = null) {
   const ids = getActiveStudents().map((s) => s.id);
-  for (let i = ids.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
-    [ids[i], ids[j]] = [ids[j], ids[i]];
+  if (ids.length <= 1) {
+    displayOrder = ids;
+    return;
   }
-  displayOrder = ids;
+
+  const prevOrder = displayOrder.slice();
+  const prevIdx = movedStudentId ? prevOrder.indexOf(movedStudentId) : -1;
+
+  for (let attempt = 0; attempt < 15; attempt++) {
+    const arr = ids.slice();
+    for (let i = arr.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [arr[i], arr[j]] = [arr[j], arr[i]];
+    }
+    const sameAsPrev = prevOrder.length === arr.length && arr.every((id, k) => id === prevOrder[k]);
+    const sameSlotForMoved = prevIdx !== -1 && arr[prevIdx] === movedStudentId;
+    if (!sameAsPrev && !sameSlotForMoved) {
+      displayOrder = arr;
+      return;
+    }
+  }
+
+  // Fallback guaranteed shift if random attempts collided (e.g. 2 students)
+  const shifted = prevOrder.length === ids.length ? prevOrder.slice(1).concat(prevOrder[0]) : ids.reverse();
+  displayOrder = shifted;
 }
 
 function getOrderedStudents() {
@@ -159,6 +179,7 @@ async function loadFromGoogleSheets(silent = true) {
     renderGroupSwitcher();
     // Never destroy/rebuild card DOM while user has a card flipped open!
     if (activeGroup && flippedCards.size === 0) {
+      if (displayOrder.length === 0) shuffleDisplayOrder();
       renderCards();
     }
   } catch (err) {
@@ -443,15 +464,18 @@ cardsGrid.addEventListener('click', (e) => {
 function toggleFlip(studentId, cardEl) {
   if (cardEl.dataset.closing === '1') return;
   if (flippedCards.has(studentId)) {
+    cardEl.dataset.closing = '1';
     flippedCards.delete(studentId);
     cardEl.classList.remove('flipped');
     // Shuffle cards randomly after closing a revealed card
     setTimeout(() => {
-      if (flippedCards.size === 0 && activeGroup) {
-        shuffleDisplayOrder();
+      delete cardEl.dataset.closing;
+      if (activeGroup) {
+        flippedCards.clear();
+        shuffleDisplayOrder(studentId);
         renderCards();
       }
-    }, 440);
+    }, 380);
   } else {
     flippedCards.add(studentId);
     cardEl.classList.add('flipped');
@@ -495,13 +519,14 @@ function handleScoreChange(studentId, delta, cardEl, btnEl) {
     cardEl.classList.remove('flipped');
     setTimeout(() => {
       delete cardEl.dataset.closing;
-      // Shuffle all student cards randomly after each evaluation!
-      if (flippedCards.size === 0 && activeGroup) {
-        shuffleDisplayOrder();
+      // Always shuffle all student cards randomly so the same student moves to a new slot!
+      if (activeGroup) {
+        flippedCards.clear();
+        shuffleDisplayOrder(studentId);
         renderCards();
       }
-    }, 440);
-  }, 450);
+    }, 380);
+  }, 420);
 }
 
 function spawnFloatingDelta(anchorEl, delta) {
