@@ -12,8 +12,10 @@ const CACHE_KEY = 'ttt_gs_cache_v1';
 let groupsList = loadCachedGroups();
 let activeGroup = null;
 let flippedCards = new Set();
-let isSyncing = false;
+let isSaving = false;
 let pendingSave = false;
+let isLoading = false;
+let localMutationVersion = 0;
 let isInitialLoading = groupsList.length === 0;
 
 // DOM Elements
@@ -76,7 +78,9 @@ function formatScore(val) {
 
 // ==================== LIVE GOOGLE SHEETS SYNC ====================
 async function loadFromGoogleSheets(silent = true) {
-  if (isSyncing) return;
+  if (isLoading || isSaving || pendingSave) return;
+  const startVersion = localMutationVersion;
+  isLoading = true;
   const endpoint = `${GOOGLE_SCRIPT_URL}?t=${Date.now()}`;
 
   try {
@@ -84,6 +88,11 @@ async function loadFromGoogleSheets(silent = true) {
     const res = await fetch(endpoint);
     if (!res.ok) throw new Error('HTTP ' + res.status);
     const data = await res.json();
+
+    // If user clicked Bajardi/Bajarmadi while this GET was in flight, discard stale server data!
+    if (localMutationVersion !== startVersion || isSaving || pendingSave) {
+      return;
+    }
 
     if (data && data.groups !== undefined) {
       groupsList = toArray(data.groups).map((g) => ({
@@ -115,23 +124,29 @@ async function loadFromGoogleSheets(silent = true) {
 
     renderHomeGroups();
     renderGroupSwitcher();
-    if (activeGroup) renderCards();
+    // Never destroy/rebuild card DOM while user has a card flipped open!
+    if (activeGroup && flippedCards.size === 0) {
+      renderCards();
+    }
   } catch (err) {
     console.error('Google Sheets yuklashda xatolik:', err);
     isInitialLoading = false;
     renderHomeGroups();
     if (!silent) showToast('Bazaga ulanib bo‘lmadi. Internetni tekshiring.', 'error');
+  } finally {
+    isLoading = false;
   }
 }
 
 async function saveState() {
+  localMutationVersion++;
   saveCache();
   renderHomeGroups();
-  if (isSyncing) {
+  if (isSaving) {
     pendingSave = true;
     return;
   }
-  isSyncing = true;
+  isSaving = true;
   try {
     const res = await fetch(GOOGLE_SCRIPT_URL, {
       method: 'POST',
@@ -143,7 +158,7 @@ async function saveState() {
     console.error('Saqlashda xatolik:', err);
     showToast('Bazaga saqlab bo‘lmadi. Internetni tekshiring.', 'error');
   } finally {
-    isSyncing = false;
+    isSaving = false;
     if (pendingSave) {
       pendingSave = false;
       saveState();
@@ -176,9 +191,11 @@ function exportExcelFile() {
   }
 }
 
-// Silently refresh from Google Sheets when user returns to this tab
+// Silently refresh from Google Sheets when user returns to this tab (only when safe)
 window.addEventListener('focus', () => {
-  if (!isSyncing) loadFromGoogleSheets(true);
+  if (!isSaving && !pendingSave && flippedCards.size === 0) {
+    loadFromGoogleSheets(true);
+  }
 });
 
 // ==================== DYNAMIC GROUP BUTTONS & SWITCHER ====================
@@ -263,17 +280,15 @@ function openGroup(groupName) {
   renderGroupSwitcher();
   renderCards();
   window.scrollTo({ top: 0, behavior: 'auto' });
-
-  // Silently sync latest changes in background without blocking UI
-  loadFromGoogleSheets(true);
 }
 
 function goHome() {
   activeGroup = null;
+  flippedCards.clear();
   groupScreen.classList.remove('active');
   homeScreen.classList.add('active');
   renderHomeGroups();
-  loadFromGoogleSheets(true);
+  if (!isSaving && !pendingSave) loadFromGoogleSheets(true);
 }
 
 // ==================== RENDERING CARDS ====================
