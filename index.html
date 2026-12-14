@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>TTT — ATT 241 &amp; ATT242 Guruh Baholash Tizimi</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <!-- Animated Background -->
+  <div class="bg-scene" aria-hidden="true">
+    <div class="orb orb-1"></div>
+    <div class="orb orb-2"></div>
+    <div class="orb orb-3"></div>
+    <div class="grid-overlay"></div>
+    <canvas id="particles-canvas"></canvas>
+  </div>
+
+  <!-- Toast Container -->
+  <div id="toast-container" class="toast-container" aria-live="polite"></div>
+
+  <!-- ==================== HOME SCREEN ==================== -->
+  <main id="home-screen" class="screen active">
+    <div class="home-wrapper">
+      <div class="top-excel-bar" style="justify-content: flex-end;">
+        <div class="excel-quick-actions">
+          <button class="btn-glass btn-export-excel btn-excel-green" title="Joriy ma'lumotlarni baza.xlsx qilib yuklab olish">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+            <span>Excel (.xlsx)</span>
+          </button>
+        </div>
+      </div>
+
+      <header class="hero-header">
+        <div class="hero-badge">
+          <span class="sparkle">✦</span>
+          <span>TTT • Interaktiv Baholash Platformasi</span>
+        </div>
+        <h1 class="hero-title">Guruhni tanlang</h1>
+        <p class="hero-subtitle">
+          Kartochkani bosing, talaba ism-familiyasini oching va <strong>Bajardi (+1)</strong> yoki <strong>Bajarmadi (-1)</strong> orqali ballarni hisoblang.
+        </p>
+      </header>
+
+      <section id="group-buttons-grid" class="group-buttons-grid" aria-label="Guruhlar">
+        <!-- Guruhlar Excel fayldagi varaqlar (sheetlar) soniga qarab avtomatik yaratiladi -->
+      </section>
+    </div>
+  </main>
+
+  <!-- ==================== GROUP CARDS SCREEN ==================== -->
+  <section id="group-screen" class="screen">
+    <header class="group-navbar">
+      <div class="nav-left">
+        <button id="btn-back-home" class="btn-glass btn-back">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg>
+          <span>Orqaga</span>
+        </button>
+        <div id="group-switcher" class="group-switcher"></div>
+      </div>
+
+      <div class="nav-right">
+        <button class="btn-glass btn-export-excel btn-excel-green" title="Excel faylga saqlash (.xlsx)">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+          <span>Excel (.xlsx)</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- Group Summary & Controls -->
+    <div class="group-container">
+      <div class="group-header-row">
+        <div>
+          <h1 id="active-group-title" class="active-group-title">ATT 241 guruh</h1>
+          <p class="active-group-hint">Kartochkani bosing — ortidagi talaba ism-familiyasi ochiladi</p>
+        </div>
+
+        <div class="stats-strip">
+          <div class="stat-box">
+            <span class="stat-label">Talabalar</span>
+            <strong id="stat-count" class="stat-value">0</strong>
+          </div>
+          <div class="stat-box stat-total">
+            <span class="stat-label">Jami Ball</span>
+            <strong id="stat-total-score" class="stat-value">0</strong>
+          </div>
+          <div class="stat-box stat-green">
+            <span class="stat-label">Bajardi</span>
+            <strong id="stat-done" class="stat-value">0</strong>
+          </div>
+          <div class="stat-box stat-red">
+            <span class="stat-label">Bajarmadi</span>
+            <strong id="stat-undone" class="stat-value">0</strong>
+          </div>
+        </div>
+      </div>
+
+      <!-- Toolbar -->
+      <div class="toolbar" style="justify-content: flex-end;">
+        <div class="toolbar-actions">
+          <button id="btn-random-student" class="btn-action btn-random">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="16 3 21 3 21 8"/><line x1="4" y1="20" x2="21" y2="3"/><polyline points="21 16 21 21 16 21"/><line x1="15" y1="15" x2="21" y2="21"/><line x1="4" y1="4" x2="9" y2="9"/></svg>
+            <span>Tasodifiy talaba</span>
+          </button>
+          <button id="btn-add-student" class="btn-action btn-primary-action">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+            <span>Talaba qo'shish</span>
+          </button>
+          <button id="btn-reset-scores" class="btn-action btn-danger-outline" title="Guruhdagi barcha ballarni 0 ga qaytarish">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="1 4 1 10 7 10"/><path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"/></svg>
+            <span>0 ga qaytarish</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Cards Grid -->
+      <div id="cards-grid" class="cards-grid"></div>
+    </div>
+  </section>
+
+  <!-- ==================== ADD / EDIT STUDENT MODAL ==================== -->
+  <div id="student-modal" class="modal-backdrop" aria-hidden="true">
+    <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+      <div class="modal-header">
+        <h3 id="modal-title">Yangi talaba qo'shish</h3>
+        <button id="modal-close" class="modal-close-btn" aria-label="Yopish">&times;</button>
+      </div>
+      <form id="student-form" class="modal-body">
+        <input type="hidden" id="student-edit-id" />
+        <label class="form-label" for="student-name-input">Talaba ism va familiyasi</label>
+        <input type="text" id="student-name-input" class="form-input" placeholder="Masalan: Aliyev Sardor" required autocomplete="off" />
+        <div class="modal-footer">
+          <button type="button" id="modal-cancel" class="btn-glass">Bekor qilish</button>
+          <button type="submit" class="btn-action btn-primary-action">Saqlash</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <script src="xlsx-engine.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
