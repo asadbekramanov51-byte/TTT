@@ -1,12 +1,12 @@
 /**
  * TTT — Dynamic N-Group Interactive Card Scoring App
- * - Automatically displays as many groups as sheets exist in E:\test\talabalar royxati.xlsx (2, 3, 4, ..., N)
+ * - Automatically displays as many groups as sheets exist in Google Sheets (2, 3, 4, ..., N)
  * - Supports unlimited (N) students per group
- * - Works locally via TTT_ochish.bat AND via GitHub Pages (connected to local Excel or Google Sheets)
+ * - Live synced with Google Sheets (works on any computer, phone, GitHub Pages, and Google Docs!)
  */
 
-// Optional: Google Sheets Web App URL (leave empty to use E:\test\talabalar royxati.xlsx on your PC)
-const GOOGLE_SCRIPT_URL = '';
+// Google Sheets Web App URL (TTT Talabalar Bazasi — rasadbek910@gmail.com)
+const GOOGLE_SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbw9N0YYP--URVZWPnBp4gAsFt-qMuAC52dgoMjE872h5CTlNvgq95rSpoWbjdUZ71u0MQ/exec';
 
 const LOCAL_API_URL = 'http://localhost:8765/api/data';
 const USE_GOOGLE_SHEETS = Boolean(GOOGLE_SCRIPT_URL && GOOGLE_SCRIPT_URL.trim());
@@ -77,7 +77,6 @@ async function loadFromExcelServer(silent = true) {
     if (!res.ok) throw new Error('Server javob bermadi');
     const data = await res.json();
 
-    // Support both { groups: [{ name, students }] } and legacy { "Sheet1": [...] }
     if (data && data.groups !== undefined) {
       groupsList = toArray(data.groups).map((g) => ({
         name: String(g.name || '').trim() || 'Guruh',
@@ -104,14 +103,12 @@ async function loadFromExcelServer(silent = true) {
       }));
     }
 
-    // Keep only flipped card IDs that still exist
     const validIds = new Set();
     groupsList.forEach((g) => g.students.forEach((s) => validIds.add(s.id)));
     for (const id of Array.from(flippedCards)) {
       if (!validIds.has(id)) flippedCards.delete(id);
     }
 
-    // If active group was deleted in Excel, return home
     if (activeGroup && !groupsList.some((g) => g.name === activeGroup)) {
       goHome();
     }
@@ -119,11 +116,11 @@ async function loadFromExcelServer(silent = true) {
     renderHomeGroups();
     renderGroupSwitcher();
     if (activeGroup) renderCards();
-    if (!silent) showToast('Excel bazadan yuklandi!', 'success');
+    if (!silent) showToast('Google Sheets bazadan yuklandi!', 'success');
   } catch (err) {
     console.error('Bazani o‘qishda xatolik:', err);
     renderHomeGroups();
-    if (!silent) showToast('Kompyuterdagi Excel server ishlamayapti (TTT_ochish.bat ni yoqing).', 'error');
+    if (!silent) showToast('Bazaga ulanib bo‘lmadi. Internetni tekshiring.', 'error');
   }
 }
 
@@ -143,7 +140,7 @@ async function saveState() {
     }
   } catch (err) {
     console.error('Saqlashda xatolik:', err);
-    showToast('Excelga saqlab bo‘lmadi (TTT_ochish.bat yoqilganini tekshiring).', 'error');
+    showToast('Bazaga saqlab bo‘lmadi.', 'error');
   } finally {
     isSyncing = false;
   }
@@ -185,8 +182,8 @@ function renderHomeGroups() {
   if (groupsList.length === 0) {
     groupButtonsGrid.innerHTML = `
       <div class="empty-state">
-        <h3>Guruhlar yuklanmadi</h3>
-        <p style="margin-top:8px;"><strong>TTT_ochish.bat</strong> orqali oching va <strong>E:\\test\\talabalar royxati.xlsx</strong> da guruhlar (varaqlar) borligini tekshiring.</p>
+        <h3>Guruhlar yuklanmoqda...</h3>
+        <p style="margin-top:8px;">Google Sheets bazasidan guruhlar olinmoqda.</p>
       </div>
     `;
     return;
@@ -300,7 +297,7 @@ function renderCards() {
     cardsGrid.innerHTML = `
       <div class="empty-state">
         <h3>Hozircha talabalar yo‘q</h3>
-        <p style="margin-top:8px;"><strong>E:\\test\\talabalar royxati.xlsx</strong> fayliga talabalar kiriting yoki <strong>Talaba qo‘shish</strong> tugmasini bosing.</p>
+        <p style="margin-top:8px;"><strong>Google Sheets</strong> jadvaliga talabalar kiriting yoki <strong>Talaba qo‘shish</strong> tugmasini bosing.</p>
       </div>
     `;
     return;
@@ -318,7 +315,6 @@ function renderCards() {
       return `
         <div class="flip-card ${isFlipped ? 'flipped' : ''} ${isEvaluated ? 'evaluated' : ''}" data-id="${escapeHtml(student.id)}" style="animation-delay:${delay}s">
           <div class="flip-card-inner">
-            <!-- FRONT SIDE (Card Cover — Name Hidden) -->
             <div class="flip-face flip-front">
               <div class="front-top">
                 <span class="card-index-badge">#${numStr}</span>
@@ -342,7 +338,6 @@ function renderCards() {
               </div>
             </div>
 
-            <!-- BACK SIDE (Student Name + Bajardi / Bajarmadi) -->
             <div class="flip-face flip-back">
               <div class="back-top">
                 <span class="card-index-badge">#${numStr}</span>
@@ -565,7 +560,7 @@ function deleteStudent(studentId) {
   flippedCards.delete(studentId);
   saveState();
   renderCards();
-  showToast(`"${st.name}" o‘chirildi va Excel yangilandi.`, 'info');
+  showToast(`"${st.name}" o‘chirildi va baza yangilandi.`, 'info');
 }
 
 studentForm.addEventListener('submit', (e) => {
@@ -589,7 +584,7 @@ studentForm.addEventListener('submit', (e) => {
       undone: 0,
       picked: 0
     });
-    showToast(`"${name}" qo‘shildi va Excelga yozildi!`, 'success');
+    showToast(`"${name}" qo‘shildi va bazaga yozildi!`, 'success');
   }
 
   closeStudentModal();
