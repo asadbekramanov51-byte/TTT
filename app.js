@@ -1,18 +1,28 @@
 /**
- * TTT — Dynamic N-Group Interactive Card Scoring App (Ultra-Fast 60fps Edition)
- * - Instant 0ms render from local cache + live background sync with Google Sheets
- * - Simple CORS-safe fetch (no preflight block on Google Apps Script)
- * - Silent queued auto-save on every Bajardi (+1) / Bajarmadi (-1) click
+ * TTT — Dynamic N-Group Interactive Card Scoring App
+ * Features:
+ * - Login & Password gate (both hidden by default, with eye toggle icons)
+ * - Live sync with Google Sheets (unlimited groups & students)
+ * - Opened card shows Ball + Bajardi count + Bajarmadi count side-by-side
+ * - Card disappears smoothly after clicking Bajardi (+1) / Bajarmadi (-1) & remaining cards shuffle randomly
+ * - "Boshidan boshlash" button next to "Tasodifiy talaba" restores all student cards for a fresh round
  */
 
 // Google Sheets Web App URL (TTT Talabalar Bazasi — rasadbek910@gmail.com)
 const GOOGLE_SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbw9N0YYP--URVZWPnBp4gAsFt-qMuAC52dgoMjE872h5CTlNvgq95rSpoWbjdUZ71u0MQ/exec';
 const CACHE_KEY = 'ttt_gs_cache_v1';
+const ROUND_HIDDEN_KEY = 'ttt_round_hidden_v1';
+const AUTH_SESSION_KEY = 'ttt_auth_ok_v1';
+
+// Kirish ma'lumotlari (SHA-256 hash — default Login: admin | Parol: 12345)
+const AUTH_LOGIN_HASH = '8c6976e5b5410415bde908bd4dee15dfb167a9c873fc4bb8a81f6f2ab448a918';
+const AUTH_PASS_HASH  = '5994471abb01112afcc18159f6cc74b4f511b99806da59b3caf5a9c173cacfc5';
 
 let groupsList = loadCachedGroups();
+let completedByGroup = loadCompletedMap();
 let activeGroup = null;
 let flippedCards = new Set();
-let displayOrder = []; // Randomized card order (without scrambling Google Sheets rows!)
+let displayOrder = [];
 let isSaving = false;
 let pendingSave = false;
 let isLoading = false;
@@ -20,10 +30,16 @@ let localMutationVersion = 0;
 let isInitialLoading = groupsList.length === 0;
 
 // DOM Elements
+const loginScreen = document.getElementById('login-screen');
+const loginCard = document.getElementById('login-card');
+const loginForm = document.getElementById('login-form');
+const loginUsernameInput = document.getElementById('login-username');
+const loginPasswordInput = document.getElementById('login-password');
+const loginError = document.getElementById('login-error');
+
 const homeScreen = document.getElementById('home-screen');
 const groupScreen = document.getElementById('group-screen');
 const groupButtonsGrid = document.getElementById('group-buttons-grid');
-const groupSwitcher = document.getElementById('group-switcher');
 const cardsGrid = document.getElementById('cards-grid');
 const activeGroupTitle = document.getElementById('active-group-title');
 
@@ -32,7 +48,149 @@ const statTotalScore = document.getElementById('stat-total-score');
 const statDone = document.getElementById('stat-done');
 const statUndone = document.getElementById('stat-undone');
 
-// ==================== CACHE & HELPERS ====================
+// ==================== AUTHENTICATION ====================
+async function sha256Hex(text) {
+  if (window.crypto && window.crypto.subtle) {
+    const data = new TextEncoder().encode(text);
+    const hashBuf = await window.crypto.subtle.digest('SHA-256', data);
+    return Array.from(new Uint8Array(hashBuf))
+      .map((b) => b.toString(16).padStart(2, '0'))
+      .join('');
+  }
+  // Fallback pure-JS SHA-256 for non-HTTPS file:// contexts
+  return sha256Fallback(text);
+}
+
+function sha256Fallback(ascii) {
+  function rightRotate(v, amount) { return (v >>> amount) | (v << (32 - amount)); }
+  const maxWord = Math.pow(2, 32);
+  let result = '';
+  const words = [];
+  const asciiBitLength = ascii.length * 8;
+  let hash = sha256Fallback.h || [];
+  let k = sha256Fallback.k || [];
+  let primeCounter = k.length;
+  const isComposite = {};
+  for (let candidate = 2; primeCounter < 64; candidate++) {
+    if (!isComposite[candidate]) {
+      for (let i = 0; i < 313; i += candidate) isComposite[i] = candidate;
+      hash[primeCounter] = (Math.pow(candidate, 0.5) * maxWord) | 0;
+      k[primeCounter++] = (Math.pow(candidate, 1 / 3) * maxWord) | 0;
+    }
+  }
+  sha256Fallback.h = hash;
+  sha256Fallback.k = k;
+  hash = hash.slice(0, 8);
+  ascii += '\x80';
+  while ((ascii.length % 64) - 56) ascii += '\x00';
+  for (let i = 0; i < ascii.length; i++) {
+    const j = ascii.charCodeAt(i);
+    words[i >> 2] |= j << (((3 - i) % 4) * 8);
+  }
+  words[words.length] = (asciiBitLength / maxWord) | 0;
+  words[words.length] = asciiBitLength;
+  for (let j = 0; j < words.length;) {
+    const w = words.slice(j, (j += 16));
+    const oldHash = hash.slice(0);
+    for (let i = 0; i < 64; i++) {
+      const w15 = w[i - 15], w2 = w[i - 2];
+      const a = hash[0], e = hash[4];
+      const temp1 = hash[7]
+        + (rightRotate(e, 6) ^ rightRotate(e, 11) ^ rightRotate(e, 25))
+        + ((e & hash[5]) ^ ((~e) & hash[6]))
+        + k[i]
+        + (w[i] = i < 16 ? w[i] : (
+          w[i - 16]
+          + (rightRotate(w15, 7) ^ rightRotate(w15, 18) ^ (w15 >>> 3))
+          + w[i - 7]
+          + (rightRotate(w2, 17) ^ rightRotate(w2, 19) ^ (w2 >>> 10))
+        ) | 0);
+      const temp2 = (rightRotate(a, 2) ^ rightRotate(a, 13) ^ rightRotate(a, 22))
+        + ((a & hash[1]) ^ (a & hash[2]) ^ (hash[1] & hash[2]));
+      hash = [(temp1 + temp2) | 0].concat(hash);
+      hash[4] = (hash[4] + temp1) | 0;
+      hash.pop();
+    }
+    for (let i = 0; i < 8; i++) hash[i] = (hash[i] + oldHash[i]) | 0;
+  }
+  for (let i = 0; i < 8; i++) {
+    for (let j = 3; j + 1; j--) {
+      const b = (hash[i] >> (j * 8)) & 255;
+      result += (b < 16 ? '0' : '') + b.toString(16);
+    }
+  }
+  return result;
+}
+
+function isAuthenticated() {
+  try {
+    return sessionStorage.getItem(AUTH_SESSION_KEY) === '1';
+  } catch (e) {
+    return false;
+  }
+}
+
+function showAuthenticatedApp() {
+  loginScreen.classList.remove('active');
+  groupScreen.classList.remove('active');
+  homeScreen.classList.add('active');
+  renderHomeGroups();
+  loadFromGoogleSheets(false);
+}
+
+function lockToLoginScreen() {
+  try { sessionStorage.removeItem(AUTH_SESSION_KEY); } catch (e) {}
+  activeGroup = null;
+  flippedCards.clear();
+  homeScreen.classList.remove('active');
+  groupScreen.classList.remove('active');
+  loginScreen.classList.add('active');
+  loginUsernameInput.value = '';
+  loginPasswordInput.value = '';
+  loginUsernameInput.type = 'password';
+  loginPasswordInput.type = 'password';
+  document.querySelectorAll('.toggle-eye-btn').forEach((btn) => {
+    btn.querySelector('.eye-open').classList.remove('hidden');
+    btn.querySelector('.eye-closed').classList.add('hidden');
+  });
+  loginError.textContent = '';
+  setTimeout(() => loginUsernameInput.focus(), 60);
+}
+
+// Eye toggle buttons for BOTH Login and Password
+document.querySelectorAll('.toggle-eye-btn').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    const input = document.getElementById(btn.dataset.target);
+    if (!input) return;
+    const isHidden = input.type === 'password';
+    input.type = isHidden ? 'text' : 'password';
+    btn.querySelector('.eye-open').classList.toggle('hidden', isHidden);
+    btn.querySelector('.eye-closed').classList.toggle('hidden', !isHidden);
+    input.focus();
+  });
+});
+
+loginForm.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const userVal = loginUsernameInput.value.trim();
+  const passVal = loginPasswordInput.value;
+
+  const [uHash, pHash] = await Promise.all([sha256Hex(userVal), sha256Hex(passVal)]);
+  if (uHash === AUTH_LOGIN_HASH && pHash === AUTH_PASS_HASH) {
+    loginError.textContent = '';
+    try { sessionStorage.setItem(AUTH_SESSION_KEY, '1'); } catch (err) {}
+    showAuthenticatedApp();
+  } else {
+    loginError.textContent = 'Login yoki parol noto‘g‘ri!';
+    loginCard.classList.remove('shake');
+    void loginCard.offsetWidth;
+    loginCard.classList.add('shake');
+  }
+});
+
+document.getElementById('btn-logout').addEventListener('click', lockToLoginScreen);
+
+// ==================== CACHE & ROUND HIDDEN HELPERS ====================
 function loadCachedGroups() {
   try {
     const raw = localStorage.getItem(CACHE_KEY);
@@ -50,6 +208,40 @@ function saveCache() {
   } catch (e) {}
 }
 
+function loadCompletedMap() {
+  try {
+    const raw = localStorage.getItem(ROUND_HIDDEN_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (parsed && typeof parsed === 'object') return parsed;
+    }
+  } catch (e) {}
+  return {};
+}
+
+function saveCompletedMap() {
+  try {
+    localStorage.setItem(ROUND_HIDDEN_KEY, JSON.stringify(completedByGroup));
+  } catch (e) {}
+}
+
+function getHiddenIdsSet(groupName) {
+  const arr = completedByGroup[groupName];
+  return new Set(Array.isArray(arr) ? arr : []);
+}
+
+function markCardHiddenInRound(groupName, studentId) {
+  const set = getHiddenIdsSet(groupName);
+  set.add(studentId);
+  completedByGroup[groupName] = Array.from(set);
+  saveCompletedMap();
+}
+
+function resetRoundForGroup(groupName) {
+  completedByGroup[groupName] = [];
+  saveCompletedMap();
+}
+
 function getActiveGroupObj() {
   return groupsList.find((g) => g.name === activeGroup) || null;
 }
@@ -59,14 +251,19 @@ function getActiveStudents() {
   return g ? g.students : [];
 }
 
+function getVisibleStudents() {
+  const hiddenSet = getHiddenIdsSet(activeGroup);
+  return getActiveStudents().filter((s) => !hiddenSet.has(s.id));
+}
+
 function shuffleDisplayOrder(movedStudentId = null) {
-  const ids = getActiveStudents().map((s) => s.id);
+  const ids = getVisibleStudents().map((s) => s.id);
   if (ids.length <= 1) {
     displayOrder = ids;
     return;
   }
 
-  const prevOrder = displayOrder.slice();
+  const prevOrder = displayOrder.filter((id) => ids.includes(id));
   const prevIdx = movedStudentId ? prevOrder.indexOf(movedStudentId) : -1;
 
   for (let attempt = 0; attempt < 15; attempt++) {
@@ -83,13 +280,13 @@ function shuffleDisplayOrder(movedStudentId = null) {
     }
   }
 
-  // Fallback guaranteed shift if random attempts collided (e.g. 2 students)
-  const shifted = prevOrder.length === ids.length ? prevOrder.slice(1).concat(prevOrder[0]) : ids.reverse();
-  displayOrder = shifted;
+  displayOrder = prevOrder.length === ids.length
+    ? prevOrder.slice(1).concat(prevOrder[0])
+    : ids.reverse();
 }
 
-function getOrderedStudents() {
-  const list = getActiveStudents();
+function getOrderedVisibleStudents() {
+  const list = getVisibleStudents();
   if (list.length === 0) return [];
   const byId = new Map(list.map((s) => [s.id, s]));
   const ordered = [];
@@ -101,7 +298,6 @@ function getOrderedStudents() {
       seen.add(id);
     }
   }
-  // Include any newly added students from Google Sheets
   for (const s of list) {
     if (!seen.has(s.id)) {
       ordered.push(s);
@@ -137,12 +333,10 @@ async function loadFromGoogleSheets(silent = true) {
   const endpoint = `${GOOGLE_SCRIPT_URL}?t=${Date.now()}`;
 
   try {
-    // Simple GET without custom headers avoids CORS preflight on Google Apps Script
     const res = await fetch(endpoint);
     if (!res.ok) throw new Error('HTTP ' + res.status);
     const data = await res.json();
 
-    // If user clicked Bajardi/Bajarmadi while this GET was in flight, discard stale server data!
     if (localMutationVersion !== startVersion || isSaving || pendingSave) {
       return;
     }
@@ -176,8 +370,6 @@ async function loadFromGoogleSheets(silent = true) {
     }
 
     renderHomeGroups();
-    renderGroupSwitcher();
-    // Never destroy/rebuild card DOM while user has a card flipped open!
     if (activeGroup && flippedCards.size === 0) {
       if (displayOrder.length === 0) shuffleDisplayOrder();
       renderCards();
@@ -220,39 +412,13 @@ async function saveState() {
   }
 }
 
-function exportExcelFile() {
-  try {
-    const workbookObj = {};
-    groupsList.forEach((g) => {
-      workbookObj[g.name] = g.students;
-    });
-    const xlsxBytes = XlsxEngine.writeWorkbook(workbookObj);
-    const blob = new Blob([xlsxBytes], {
-      type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
-    });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = 'talabalar royxati.xlsx';
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 2000);
-    showToast('talabalar royxati.xlsx yuklab olindi!', 'success');
-  } catch (err) {
-    console.error(err);
-    showToast('Excel yaratishda xatolik: ' + err.message, 'error');
-  }
-}
-
-// Silently refresh from Google Sheets when user returns to this tab (only when safe)
 window.addEventListener('focus', () => {
-  if (!isSaving && !pendingSave && flippedCards.size === 0) {
+  if (isAuthenticated() && !isSaving && !pendingSave && flippedCards.size === 0) {
     loadFromGoogleSheets(true);
   }
 });
 
-// ==================== DYNAMIC GROUP BUTTONS & SWITCHER ====================
+// ==================== DYNAMIC GROUP BUTTONS ====================
 function renderHomeGroups() {
   if (!groupButtonsGrid) return;
 
@@ -296,30 +462,11 @@ function renderHomeGroups() {
     .join('');
 }
 
-function renderGroupSwitcher() {
-  if (!groupSwitcher) return;
-  groupSwitcher.innerHTML = groupsList
-    .map((g) => `
-      <button class="switch-tab ${g.name === activeGroup ? 'active' : ''}" data-group="${escapeHtml(g.name)}">
-        ${escapeHtml(g.name)}
-      </button>
-    `)
-    .join('');
-}
-
 groupButtonsGrid.addEventListener('click', (e) => {
   const btn = e.target.closest('.group-hero-btn');
   if (!btn) return;
   openGroup(btn.dataset.group);
 });
-
-if (groupSwitcher) {
-  groupSwitcher.addEventListener('click', (e) => {
-    const tab = e.target.closest('.switch-tab');
-    if (!tab) return;
-    openGroup(tab.dataset.group);
-  });
-}
 
 // ==================== INSTANT NAVIGATION ====================
 function openGroup(groupName) {
@@ -331,7 +478,6 @@ function openGroup(groupName) {
   groupScreen.classList.add('active');
 
   activeGroupTitle.textContent = groupName;
-  renderGroupSwitcher();
   renderCards();
   window.scrollTo({ top: 0, behavior: 'auto' });
 }
@@ -360,10 +506,11 @@ function updateGroupStats() {
 }
 
 function renderCards() {
-  const list = getOrderedStudents();
+  const allStudents = getActiveStudents();
+  const visibleList = getOrderedVisibleStudents();
   updateGroupStats();
 
-  if (list.length === 0) {
+  if (allStudents.length === 0) {
     cardsGrid.innerHTML = `
       <div class="empty-state">
         <h3>Hozircha talabalar yo‘q</h3>
@@ -373,11 +520,29 @@ function renderCards() {
     return;
   }
 
-  cardsGrid.innerHTML = list
+  if (visibleList.length === 0) {
+    cardsGrid.innerHTML = `
+      <div class="empty-state">
+        <h3>Barcha talabalar baholandi!</h3>
+        <p style="margin-top:8px; margin-bottom:18px;">Hamma talabalarni qaytadan chiqarish uchun <strong>Boshidan boshlash</strong> tugmasini bosing.</p>
+        <button type="button" class="btn-action btn-restart" id="btn-empty-restart">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="1 4 1 10 7 10"/><path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"/></svg>
+          <span>Boshidan boshlash</span>
+        </button>
+      </div>
+    `;
+    const emptyBtn = document.getElementById('btn-empty-restart');
+    if (emptyBtn) emptyBtn.addEventListener('click', restartRound);
+    return;
+  }
+
+  cardsGrid.innerHTML = visibleList
     .map((student, idx) => {
       const numStr = String(idx + 1).padStart(2, '0');
       const isFlipped = flippedCards.has(student.id);
       const scoreClass = student.score > 0 ? 'pos' : student.score < 0 ? 'neg' : '';
+      const doneCount = Number(student.done) || 0;
+      const undoneCount = Number(student.undone) || 0;
 
       return `
         <div class="flip-card ${isFlipped ? 'flipped' : ''}" data-id="${escapeHtml(student.id)}">
@@ -413,9 +578,19 @@ function renderCards() {
 
               <div class="student-info">
                 <div class="student-name">${escapeHtml(student.name)}</div>
-                <div class="score-display-wrap ${scoreClass}">
-                  <span class="score-display-label">Ball:</span>
-                  <span class="score-number">${formatScore(student.score)}</span>
+                <div class="card-metrics-row">
+                  <div class="score-display-wrap ${scoreClass}">
+                    <span class="score-display-label">Ball:</span>
+                    <span class="score-number">${formatScore(student.score)}</span>
+                  </div>
+                  <div class="card-count-pill done-pill" title="Bajardi soni">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6"><polyline points="20 6 9 17 4 12"/></svg>
+                    <span class="done-count-num">${doneCount}</span>
+                  </div>
+                  <div class="card-count-pill undone-pill" title="Bajarmadi soni">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+                    <span class="undone-count-num">${undoneCount}</span>
+                  </div>
                 </div>
               </div>
 
@@ -466,7 +641,6 @@ function toggleFlip(studentId, cardEl) {
     cardEl.dataset.closing = '1';
     flippedCards.delete(studentId);
     cardEl.classList.remove('flipped');
-    // Shuffle cards randomly after closing a revealed card
     setTimeout(() => {
       delete cardEl.dataset.closing;
       if (activeGroup) {
@@ -496,6 +670,8 @@ function handleScoreChange(studentId, delta, cardEl, btnEl) {
   const scoreClass = student.score > 0 ? 'pos' : student.score < 0 ? 'neg' : '';
   const scoreWrap = cardEl.querySelector('.score-display-wrap');
   const scoreNum = cardEl.querySelector('.score-number');
+  const doneNum = cardEl.querySelector('.done-count-num');
+  const undoneNum = cardEl.querySelector('.undone-count-num');
   const backFace = cardEl.querySelector('.flip-back');
 
   scoreWrap.className = `score-display-wrap ${scoreClass}`;
@@ -505,6 +681,9 @@ function handleScoreChange(studentId, delta, cardEl, btnEl) {
   scoreNum.classList.add('pop');
   setTimeout(() => scoreNum.classList.remove('pop'), 220);
 
+  if (doneNum) doneNum.textContent = student.done;
+  if (undoneNum) undoneNum.textContent = student.undone;
+
   backFace.classList.remove('pulse-green', 'pulse-red');
   void backFace.offsetWidth;
   backFace.classList.add(delta > 0 ? 'pulse-green' : 'pulse-red');
@@ -513,18 +692,19 @@ function handleScoreChange(studentId, delta, cardEl, btnEl) {
   updateGroupStats();
   saveState();
 
+  // Hide/remove this card smoothly from the current round, then shuffle remaining cards!
+  markCardHiddenInRound(activeGroup, studentId);
+
   setTimeout(() => {
-    flippedCards.delete(studentId);
-    cardEl.classList.remove('flipped');
+    cardEl.classList.add('card-vanish');
     setTimeout(() => {
-      delete cardEl.dataset.closing;
-      // Always shuffle all student cards randomly so the same student moves to a new slot!
+      flippedCards.delete(studentId);
       if (activeGroup) {
         flippedCards.clear();
         shuffleDisplayOrder(studentId);
         renderCards();
       }
-    }, 380);
+    }, 340);
   }, 420);
 }
 
@@ -540,20 +720,39 @@ function spawnFloatingDelta(anchorEl, delta) {
 }
 
 // ==================== TOOLBAR ACTIONS ====================
-document.getElementById('btn-random-student').addEventListener('click', () => {
-  const allCards = Array.from(document.querySelectorAll('.flip-card'));
-  if (allCards.length === 0) return;
+function restartRound() {
+  if (!activeGroup) return;
+  resetRoundForGroup(activeGroup);
+  flippedCards.clear();
+  shuffleDisplayOrder();
+  renderCards();
+  if (!isSaving && !pendingSave) loadFromGoogleSheets(true);
+}
 
-  const unpickedCards = allCards.filter((c) => !c.classList.contains('evaluated'));
-  const pool = unpickedCards.length > 0 ? unpickedCards : allCards;
+document.getElementById('btn-restart-round').addEventListener('click', restartRound);
+
+document.getElementById('btn-random-student').addEventListener('click', () => {
+  const allCards = Array.from(document.querySelectorAll('.flip-card:not(.card-vanish)'));
+  if (allCards.length === 0) {
+    showToast('Barcha talabalar baholangan — "Boshidan boshlash" ni bosing.', 'info');
+    return;
+  }
+
+  if (allCards.length === 1) {
+    const only = allCards[0];
+    flippedCards.add(only.dataset.id);
+    only.classList.add('flipped');
+    only.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    return;
+  }
 
   let step = 0;
-  const totalSteps = Math.min(10, pool.length * 2 + 2);
+  const totalSteps = Math.min(10, allCards.length * 2 + 2);
   let lastCard = null;
 
   const interval = setInterval(() => {
     if (lastCard) lastCard.classList.remove('spotlight');
-    const pick = pool[Math.floor(Math.random() * pool.length)];
+    const pick = allCards[Math.floor(Math.random() * allCards.length)];
     pick.classList.add('spotlight');
     lastCard = pick;
     step++;
@@ -570,9 +769,6 @@ document.getElementById('btn-random-student').addEventListener('click', () => {
 });
 
 document.getElementById('btn-back-home').addEventListener('click', goHome);
-document.querySelectorAll('.btn-export-excel').forEach((btn) => {
-  btn.addEventListener('click', exportExcelFile);
-});
 
 // ==================== TOASTS ====================
 function showToast(message, type = 'info') {
@@ -589,6 +785,10 @@ function showToast(message, type = 'info') {
   }, 3400);
 }
 
-// Instant render from cache + immediate background sync with Google Sheets
-renderHomeGroups();
-loadFromGoogleSheets(false);
+// ==================== INITIALIZATION ====================
+if (isAuthenticated()) {
+  showAuthenticatedApp();
+} else {
+  loginScreen.classList.add('active');
+  setTimeout(() => loginUsernameInput.focus(), 60);
+}

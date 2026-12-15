@@ -1241,3 +1241,232 @@ html, body {
     padding: 26px 22px;
   }
 }
+
+/* ==================== LOGIN SCREEN ==================== */
+.login-wrapper {
+  min-height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+}
+
+.login-card {
+  width: 100%;
+  max-width: 420px;
+  padding: 38px 32px 34px;
+  border-radius: 26px;
+  background: linear-gradient(160deg, rgba(20, 29, 58, 0.96), rgba(10, 15, 32, 0.98));
+  border: 1px solid rgba(129, 140, 248, 0.3);
+  box-shadow: 0 28px 60px rgba(0, 0, 0, 0.55);
+  text-align: center;
+  animation: cardRise 0.45s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.login-card.shake {
+  animation: loginShake 0.4s ease;
+  border-color: rgba(239, 68, 68, 0.7);
+}
+
+@keyframes loginShake {
+  0%, 100% { transform: translateX(0); }
+  20% { transform: translateX(-8px); }
+  45% { transform: translateX(8px); }
+  70% { transform: translateX(-5px); }
+}
+
+.login-icon-badge {
+  width: 64px;
+  height: 64px;
+  margin: 0 auto 18px;
+  border-radius: 20px;
+  display: grid;
+  place-items: center;
+  background: linear-gradient(135deg, rgba(99, 102, 241, 0.32), rgba(6, 182, 212, 0.24));
+  border: 1px solid rgba(129, 140, 248, 0.42);
+  color: #a5b4fc;
+}
+
+.login-icon-badge svg {
+  width: 30px;
+  height: 30px;
+}
+
+.login-title {
+  font-size: 1.75rem;
+  font-weight: 800;
+  color: #ffffff;
+  margin-bottom: 6px;
+}
+
+.login-subtitle {
+  font-size: 0.92rem;
+  color: var(--text-muted);
+  margin-bottom: 26px;
+}
+
+.login-form {
+  text-align: left;
+}
+
+.input-group {
+  margin-bottom: 18px;
+}
+
+.secret-input-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.secret-input {
+  margin-bottom: 0 !important;
+  padding-right: 48px !important;
+}
+
+.toggle-eye-btn {
+  position: absolute;
+  right: 8px;
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  border: none;
+  background: transparent;
+  color: var(--text-muted);
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  transition: color 0.18s ease, background 0.18s ease;
+}
+
+.toggle-eye-btn:hover {
+  color: #ffffff;
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.toggle-eye-btn svg {
+  width: 19px;
+  height: 19px;
+}
+
+.toggle-eye-btn svg.hidden {
+  display: none;
+}
+
+.login-error {
+  min-height: 22px;
+  font-size: 0.86rem;
+  font-weight: 600;
+  color: #f87171;
+  margin-bottom: 12px;
+  text-align: center;
+}
+
+.btn-login-submit {
+  width: 100%;
+  border: none;
+  border-radius: 14px;
+  padding: 13px 18px;
+  font-size: 1rem;
+  font-weight: 800;
+  color: #ffffff;
+  background: linear-gradient(135deg, var(--indigo), #4f46e5);
+  box-shadow: 0 8px 24px rgba(99, 102, 241, 0.4);
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  transition: transform 0.18s ease, box-shadow 0.2s ease, filter 0.2s ease;
+}
+
+.btn-login-submit svg {
+  width: 18px;
+  height: 18px;
+}
+
+.btn-login-submit:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 12px 28px rgba(99, 102, 241, 0.55);
+  filter: brightness(1.06);
+}
+
+.btn-login-submit:active {
+  transform: scale(0.98);
+}
+
+.home-top-bar {
+  display: flex;
+  justify-content: flex-end;
+  margin-bottom: 24px;
+}
+
+.btn-logout {
+  color: #cbd5e1;
+}
+
+.btn-logout:hover {
+  color: #fca5a5;
+  border-color: rgba(239, 68, 68, 0.45);
+  background: rgba(239, 68, 68, 0.14);
+}
+
+/* ==================== RESTART ROUND BUTTON ==================== */
+.btn-restart {
+  background: linear-gradient(135deg, rgba(6, 182, 212, 0.24), rgba(99, 102, 241, 0.24));
+  border-color: rgba(56, 189, 248, 0.42);
+  color: #e0f2fe;
+}
+
+.btn-restart:hover {
+  background: linear-gradient(135deg, rgba(6, 182, 212, 0.4), rgba(99, 102, 241, 0.38));
+  box-shadow: 0 8px 22px rgba(6, 182, 212, 0.28);
+}
+
+/* ==================== CARD BACK METRICS (Ball + Bajardi + Bajarmadi) ==================== */
+.card-metrics-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.card-count-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 6px 11px;
+  border-radius: 999px;
+  font-size: 0.88rem;
+  font-weight: 800;
+  border: 1px solid transparent;
+}
+
+.card-count-pill svg {
+  width: 14px;
+  height: 14px;
+}
+
+.done-pill {
+  background: rgba(16, 185, 129, 0.16);
+  border-color: rgba(16, 185, 129, 0.42);
+  color: #34d399;
+}
+
+.undone-pill {
+  background: rgba(239, 68, 68, 0.16);
+  border-color: rgba(239, 68, 68, 0.42);
+  color: #f87171;
+}
+
+/* ==================== CARD DISAPPEAR ANIMATION ==================== */
+.flip-card.card-vanish {
+  pointer-events: none;
+  animation: cardVanish 0.34s cubic-bezier(0.4, 0, 0.2, 1) forwards;
+}
+
+@keyframes cardVanish {
+  0% { opacity: 1; transform: scale(1); }
+  100% { opacity: 0; transform: scale(0.75) translateY(-14px); }
+}
