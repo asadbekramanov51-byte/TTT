@@ -550,6 +550,12 @@ html, body {
 }
 .stat-red .stat-value { color: #f87171; }
 
+.stat-remaining {
+  border-color: rgba(56, 189, 248, 0.32);
+  background: rgba(56, 189, 248, 0.09);
+}
+.stat-remaining .stat-value { color: #38bdf8; }
+
 /* ==================== TOOLBAR ==================== */
 .toolbar {
   display: flex;

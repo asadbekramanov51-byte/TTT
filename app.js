@@ -44,6 +44,7 @@ const cardsGrid = document.getElementById('cards-grid');
 const activeGroupTitle = document.getElementById('active-group-title');
 
 const statCount = document.getElementById('stat-count');
+const statRemaining = document.getElementById('stat-remaining');
 const statTotalScore = document.getElementById('stat-total-score');
 const statDone = document.getElementById('stat-done');
 const statUndone = document.getElementById('stat-undone');
@@ -494,11 +495,13 @@ function goHome() {
 // ==================== RENDERING CARDS ====================
 function updateGroupStats() {
   const list = getActiveStudents();
+  const remainingCount = getVisibleStudents().length;
   const totalScore = list.reduce((sum, s) => sum + (Number(s.score) || 0), 0);
   const totalDone = list.reduce((sum, s) => sum + (Number(s.done) || 0), 0);
   const totalUndone = list.reduce((sum, s) => sum + (Number(s.undone) || 0), 0);
 
   statCount.textContent = list.length;
+  if (statRemaining) statRemaining.textContent = remainingCount;
   statTotalScore.textContent = formatScore(totalScore);
   statTotalScore.style.color = totalScore > 0 ? '#34d399' : totalScore < 0 ? '#f87171' : '#ffffff';
   statDone.textContent = totalDone;
@@ -689,11 +692,10 @@ function handleScoreChange(studentId, delta, cardEl, btnEl) {
   backFace.classList.add(delta > 0 ? 'pulse-green' : 'pulse-red');
 
   spawnFloatingDelta(btnEl, delta);
+  // Hide/remove this card from the current round so remaining count updates immediately!
+  markCardHiddenInRound(activeGroup, studentId);
   updateGroupStats();
   saveState();
-
-  // Hide/remove this card smoothly from the current round, then shuffle remaining cards!
-  markCardHiddenInRound(activeGroup, studentId);
 
   setTimeout(() => {
     cardEl.classList.add('card-vanish');
